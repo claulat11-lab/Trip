@@ -1,6 +1,6 @@
 /* Semua berkas aplikasi disimpan saat pertama dibuka, supaya kontak darurat tetap bisa dilihat tanpa internet.
    Naikkan VERSI setiap kali ada berkas yang berubah. */
-const VERSI = 'triphq-1';
+const VERSI = 'triphq-2';
 const BERKAS = ['./', 'index.html', 'app.css', 'app.js', 'core.js', 'data.js', 'darurat.js', 'laporan.js', 'xlsx.js', 'rupa.js', 'cuaca.js', 'manifest.webmanifest', 'fonts/plus-jakarta-sans-latin-wght-normal.woff2', 'fonts/plus-jakarta-sans-latin-ext-wght-normal.woff2', 'ikon/180.png', 'ikon/192.png', 'ikon/512.png'];
 self.addEventListener('install', e => e.waitUntil(caches.open(VERSI).then(c => c.addAll(BERKAS.map(b => new Request(b, { cache: 'reload' })))).then(() => self.skipWaiting())));
 self.addEventListener('activate', e => e.waitUntil(caches.keys().then(k => Promise.all(k.filter(n => n.startsWith('triphq-') && n !== VERSI).map(n => caches.delete(n)))).then(() => self.clients.claim())));
