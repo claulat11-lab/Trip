@@ -1,0 +1,54 @@
+/* Pembuat file Excel (.xlsx) kecil tanpa pustaka luar, jadi tetap jalan saat offline.
+   Sel: teks, angka, {v,s} dengan gaya, atau {f,v,s} untuk rumus. */
+const X = s => String(s ?? '').replace(/[\u0000-\u0008\u000b\u000c\u000e-\u001f\ufffe\uffff]/g, '').replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
+export const kol = i => { let s = ''; for (i++; i; i = Math.floor((i - 1) / 26)) s = String.fromCharCode(65 + (i - 1) % 26) + s; return s; };
+export const tglExcel = s => { const [y, m, d] = s.split('-').map(Number); return Math.round((Date.UTC(y, m - 1, d) - Date.UTC(1899, 11, 30)) / 864e5); };
+/* urutan gaya harus sama dengan cellXfs di bawah */
+const G = ['teks', 'judul', 'kepala', 'uang0', 'uang2', 'kurs', 'tgl', 'tebal', 'tot0', 'tot2', 'sub', 'tengah', 'catatan', 'kepalaR'];
+const xf = (num, font, fill, border, al = '') => `<xf numFmtId="${num}" fontId="${font}" fillId="${fill}" borderId="${border}" xfId="0" applyNumberFormat="1" applyFont="1" applyFill="1" applyBorder="1" applyAlignment="1"><alignment vertical="${al.includes('m') ? 'center' : 'top'}"${al.includes('w') ? ' wrapText="1"' : ''}${al.includes('c') ? ' horizontal="center"' : al.includes('r') ? ' horizontal="right"' : ''}/></xf>`;
+const STYLES = `<?xml version="1.0" encoding="UTF-8" standalone="yes"?><styleSheet xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main"><numFmts count="3"><numFmt numFmtId="164" formatCode="dd\\ mmm\\ yyyy"/><numFmt numFmtId="165" formatCode="#,##0.00####"/><numFmt numFmtId="166" formatCode="#,##0.00"/></numFmts><fonts count="5"><font><sz val="11"/><name val="Calibri"/></font><font><b/><sz val="18"/><color rgb="FF06485A"/><name val="Calibri"/></font><font><b/><sz val="11"/><color rgb="FFFFFFFF"/><name val="Calibri"/></font><font><b/><sz val="11"/><name val="Calibri"/></font><font><i/><sz val="10"/><color rgb="FF5C6B70"/><name val="Calibri"/></font></fonts><fills count="5"><fill><patternFill patternType="none"/></fill><fill><patternFill patternType="gray125"/></fill><fill><patternFill patternType="solid"><fgColor rgb="FF06485A"/></patternFill></fill><fill><patternFill patternType="solid"><fgColor rgb="FFE3F1EF"/></patternFill></fill><fill><patternFill patternType="solid"><fgColor rgb="FFFFE3DA"/></patternFill></fill></fills><borders count="2"><border><left/><right/><top/><bottom/><diagonal/></border><border><left/><right/><top/><bottom style="thin"><color rgb="FFD3DEDC"/></bottom><diagonal/></border></borders><cellStyleXfs count="1"><xf numFmtId="0" fontId="0" fillId="0" borderId="0"/></cellStyleXfs><cellXfs count="${G.length}">${xf(0, 0, 0, 1, 'w')}${xf(0, 1, 0, 0, 'm')}${xf(0, 2, 2, 0, 'wm')}${xf(3, 0, 0, 1)}${xf(166, 0, 0, 1)}${xf(165, 0, 0, 1)}${xf(164, 0, 0, 1)}${xf(0, 3, 0, 1, 'w')}${xf(3, 3, 3, 1)}${xf(166, 3, 3, 1)}${xf(0, 3, 3, 1, 'w')}${xf(0, 0, 0, 1, 'c')}${xf(0, 4, 0, 0)}${xf(0, 2, 2, 0, 'wmr')}</cellXfs><cellStyles count="1"><cellStyle name="Normal" xfId="0" builtinId="0"/></cellStyles></styleSheet>`;
+
+const CRC = (() => { const t = new Uint32Array(256); for (let n = 0; n < 256; n++) { let c = n; for (let k = 0; k < 8; k++) c = c & 1 ? 0xedb88320 ^ (c >>> 1) : c >>> 1; t[n] = c; } return t; })();
+const crc = u => { let c = ~0; for (const b of u) c = CRC[(c ^ b) & 255] ^ (c >>> 8); return ~c >>> 0; };
+function zip(files) {
+  const en = new TextEncoder(), out = [], dir = []; let off = 0;
+  const now = new Date(), dt = ((now.getFullYear() - 1980) << 9) | ((now.getMonth() + 1) << 5) | now.getDate(), tm = (now.getHours() << 11) | (now.getMinutes() << 5) | (now.getSeconds() >> 1);
+  for (const [name, text] of files) {
+    const n = en.encode(name), d = en.encode(text), h = new DataView(new ArrayBuffer(30)), c = new DataView(new ArrayBuffer(46)), k = crc(d);
+    h.setUint32(0, 0x04034b50, true); h.setUint16(4, 20, true); h.setUint16(6, 0x800, true); h.setUint16(10, tm, true); h.setUint16(12, dt, true); h.setUint32(14, k, true); h.setUint32(18, d.length, true); h.setUint32(22, d.length, true); h.setUint16(26, n.length, true);
+    c.setUint32(0, 0x02014b50, true); c.setUint16(4, 20, true); c.setUint16(6, 20, true); c.setUint16(8, 0x800, true); c.setUint16(12, tm, true); c.setUint16(14, dt, true); c.setUint32(16, k, true); c.setUint32(20, d.length, true); c.setUint32(24, d.length, true); c.setUint16(28, n.length, true); c.setUint32(42, off, true);
+    out.push(new Uint8Array(h.buffer), n, d); dir.push(new Uint8Array(c.buffer), n); off += 30 + n.length + d.length;
+  }
+  const size = dir.reduce((a, x) => a + x.length, 0), e = new DataView(new ArrayBuffer(22));
+  e.setUint32(0, 0x06054b50, true); e.setUint16(8, files.length, true); e.setUint16(10, files.length, true); e.setUint32(12, size, true); e.setUint32(16, off, true);
+  return new Blob([...out, ...dir, new Uint8Array(e.buffer)], { type: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet' });
+}
+const namaSheet = s => s.replace(/[\\/?*[\]:]/g, ' ').slice(0, 31);
+/* sheets: [{name, rows, head: nomor baris judul kolom (mulai 1), widths, filter}] */
+export function buatXlsx(sheets, meta = {}) {
+  const ss = new Map(), sst = s => { s = X(s).slice(0, 32000); if (!ss.has(s)) ss.set(s, ss.size); return ss.get(s); }; let count = 0;
+  const cell = (c, r, i) => {
+    if (c === null || c === undefined || c === '') return '';
+    const o = typeof c === 'object' ? c : { v: c }, ref = kol(i) + (r + 1), g = G.indexOf(o.s ?? 'teks'), S = ` s="${g < 0 ? 0 : g}"`;
+    if (o.f) return `<c r="${ref}"${S}${typeof o.v === 'string' ? ' t="str"' : ''}><f>${X(o.f)}</f><v>${X(o.v ?? 0)}</v></c>`;
+    if (typeof o.v === 'number' && isFinite(o.v)) return `<c r="${ref}"${S}><v>${o.v}</v></c>`;
+    if (o.v === '' || o.v === null || o.v === undefined) return `<c r="${ref}"${S}/>`;
+    count++; return `<c r="${ref}"${S} t="s"><v>${sst(o.v)}</v></c>`;
+  };
+  const xml = sheets.map((s, si) => {
+    const n = Math.max(1, ...s.rows.map(r => r.length)), w = Array.from({ length: n }, (_, i) => s.widths?.[i] || Math.min(46, Math.max(9, ...s.rows.map((r, ri) => { if (s.head && ri + 1 < s.head) return 0; const c = r[i], o = c && typeof c === 'object' ? c : { v: c }; if (o.s === 'judul' || o.s === 'catatan') return 0; return typeof o.v === 'number' ? Math.round(o.v).toLocaleString().length + 4 : String(o.v ?? '').length + 2; }))));
+    const pane = s.head ? `<pane ySplit="${s.head}" topLeftCell="A${s.head + 1}" activePane="bottomLeft" state="frozen"/><selection pane="bottomLeft"/>` : '';
+    return `<?xml version="1.0" encoding="UTF-8" standalone="yes"?><worksheet xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main"><sheetPr><pageSetUpPr fitToPage="1"/></sheetPr><sheetViews><sheetView${si ? '' : ' tabSelected="1"'} showGridLines="0" workbookViewId="0">${pane}</sheetView></sheetViews><sheetFormatPr defaultRowHeight="15"/><cols>${w.map((x, i) => `<col min="${i + 1}" max="${i + 1}" width="${x}" customWidth="1"/>`).join('')}</cols><sheetData>${s.rows.map((r, ri) => `<row r="${ri + 1}"${r[0]?.s === 'judul' ? ' ht="28" customHeight="1"' : ''}>${r.map((c, i) => cell(c?.s === 'kepala' && /^(uang|tot|kurs|tgl)/.test(s.rows[ri + 1]?.[i]?.s) ? { ...c, s: 'kepalaR' } : c, ri, i)).join('')}</row>`).join('')}</sheetData>${s.filter && s.rows.length > s.head ? `<autoFilter ref="A${s.head}:${kol(s.rows[s.head - 1].length - 1)}${s.filter === true ? s.rows.length : s.filter}"/>` : ''}<pageMargins left="0.5" right="0.5" top="0.6" bottom="0.6" header="0.3" footer="0.3"/><pageSetup paperSize="9" orientation="landscape" fitToHeight="0"/></worksheet>`;
+  });
+  const nm = sheets.map(s => namaSheet(s.name)), iso = new Date().toISOString().slice(0, 19) + 'Z', H = '<?xml version="1.0" encoding="UTF-8" standalone="yes"?>', R = 'http://schemas.openxmlformats.org/officeDocument/2006/relationships', P = 'http://schemas.openxmlformats.org/package/2006';
+  return zip([
+    ['[Content_Types].xml', `${H}<Types xmlns="${P}/content-types"><Default Extension="rels" ContentType="application/vnd.openxmlformats-package.relationships+xml"/><Default Extension="xml" ContentType="application/xml"/><Override PartName="/xl/workbook.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet.main+xml"/>${xml.map((_, i) => `<Override PartName="/xl/worksheets/sheet${i + 1}.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.worksheet+xml"/>`).join('')}<Override PartName="/xl/styles.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.styles+xml"/><Override PartName="/xl/sharedStrings.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.sharedStrings+xml"/><Override PartName="/docProps/core.xml" ContentType="application/vnd.openxmlformats-package.core-properties+xml"/></Types>`],
+    ['_rels/.rels', `${H}<Relationships xmlns="${P}/relationships"><Relationship Id="rId1" Type="${R}/officeDocument" Target="xl/workbook.xml"/><Relationship Id="rId2" Type="${P}/relationships/metadata/core-properties" Target="docProps/core.xml"/></Relationships>`],
+    ['docProps/core.xml', `${H}<cp:coreProperties xmlns:cp="${P}/metadata/core-properties" xmlns:dc="http://purl.org/dc/elements/1.1/" xmlns:dcterms="http://purl.org/dc/terms/" xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"><dc:title>${X(meta.title)}</dc:title><dc:creator>Trip HQ</dc:creator><dcterms:created xsi:type="dcterms:W3CDTF">${iso}</dcterms:created></cp:coreProperties>`],
+    ['xl/workbook.xml', `${H}<workbook xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main" xmlns:r="${R}"><bookViews><workbookView activeTab="0"/></bookViews><sheets>${nm.map((n, i) => `<sheet name="${X(n)}" sheetId="${i + 1}" r:id="rId${i + 1}"/>`).join('')}</sheets><definedNames>${sheets.map((s, i) => s.filter && s.rows.length > s.head ? `<definedName name="_xlnm._FilterDatabase" localSheetId="${i}" hidden="1">'${X(nm[i])}'!$A$${s.head}:$${kol(s.rows[s.head - 1].length - 1)}$${s.filter === true ? s.rows.length : s.filter}</definedName>` : '').join('')}</definedNames><calcPr calcId="191029" fullCalcOnLoad="1"/></workbook>`.replace('<definedNames></definedNames>', '')],
+    ['xl/_rels/workbook.xml.rels', `${H}<Relationships xmlns="${P}/relationships">${xml.map((_, i) => `<Relationship Id="rId${i + 1}" Type="${R}/worksheet" Target="worksheets/sheet${i + 1}.xml"/>`).join('')}<Relationship Id="rId${xml.length + 1}" Type="${R}/styles" Target="styles.xml"/><Relationship Id="rId${xml.length + 2}" Type="${R}/sharedStrings" Target="sharedStrings.xml"/></Relationships>`],
+    ['xl/styles.xml', STYLES],
+    ['xl/sharedStrings.xml', `${H}<sst xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main" count="${count}" uniqueCount="${ss.size}">${[...ss.keys()].map(s => `<si><t xml:space="preserve">${s}</t></si>`).join('')}</sst>`],
+    ...xml.map((x, i) => [`xl/worksheets/sheet${i + 1}.xml`, x])
+  ]);
+}
