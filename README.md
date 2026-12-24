@@ -31,6 +31,7 @@ python3 -m http.server 8000
 | `darurat.js`, `data.js` | Nomor darurat, negara, mata uang, kota |
 | `cuaca.js`, `rupa.js` | Cuaca, ikon, dan ilustrasi |
 | `sw.js` | Supaya bisa dibuka tanpa internet |
+| `video/` | Video interaktif, dibuka di `/video/` |
 
 Setiap kali ada berkas yang berubah, naikkan `VERSI` di `sw.js` supaya pengguna lama mendapat versi baru.
 
